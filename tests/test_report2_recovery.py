@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from budget_fixture import manifest
+from tests.budget_fixture import manifest
 from src.benchmarks.budget import BudgetLedger
 from src.experiments.kaggle_protocol import execution_lock, write
 from src.research.report2 import ROOT, canonical_hash, read_json

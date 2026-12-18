@@ -10,7 +10,7 @@ from unittest.mock import patch
 import httpx
 import openai
 
-from budget_fixture import ledger, manifest
+from tests.budget_fixture import ledger, manifest
 from src.benchmarks.budget import BudgetLedger, load_budget
 from src.benchmarks.common import install_gateway_clients, settings
 from src.benchmarks.errors import BudgetStop, DecisionFailure, GatewayFailure

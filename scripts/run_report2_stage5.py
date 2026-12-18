@@ -19,9 +19,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from src.analysis.report2_stage5 import (  # noqa: E402
-    CONDITIONS, OUTCOMES, SHOCKS, add_recovery, block_means, evidence_fingerprint, history_contrasts, llm_settings,
-    load_evidence, operational_accounting, paired_contrasts, reliability, restart_events, restart_summary, summarize,
+    CONDITIONS, OUTCOMES, SHOCKS, Evidence, add_recovery, block_means, evidence_fingerprint, history_contrasts, llm_settings,
+    load_evidence, operational_accounting, paired_contrasts, reliability, restart_events, restart_summary, setting_of,
+    summarize,
 )
+from src.analysis.report2_revision import revision_tables  # noqa: E402
 from src.research.report2 import read_json  # noqa: E402
 
 # main_diagnostic: main full-history branches restricted to the 18 diagnostic blocks (matched history reference).
@@ -35,13 +37,8 @@ def diagnostic_blocks() -> set[str]:
     return {b["block_id"] for b in sampling["evaluation_blocks"] if b["diagnostic_subset"]}
 
 
-def setting_of(history: str, elasticity: float) -> str:
-    if history != "full":
-        return f"history_{history}"
-    return "main" if elasticity == 1.5 else f"elasticity_{elasticity}"
-
-
-def build_tables(episodes: pd.DataFrame, daily: pd.DataFrame, integrity: dict) -> tuple[dict, dict]:
+def build_tables(evidence: Evidence) -> tuple[dict, dict]:
+    episodes, daily = evidence.episodes, evidence.daily
     diag = diagnostic_blocks()
     llm = llm_settings(episodes, diag)
     baselines = episodes[episodes["source"] == "baseline"]
@@ -178,9 +175,12 @@ def build_tables(episodes: pd.DataFrame, daily: pd.DataFrame, integrity: dict) -
     ])
     t["episodes"] = episodes.drop(columns=["manifest_scenario", "manifest_history", "manifest_policy"])
 
+    # Post hoc, exploratory analyses of the revision (configs/report2/revision_analyses.json).
+    t.update(revision_tables(evidence, t, ROOT))
+
     ops = t["operational_accounting"]
     meta = {
-        **integrity,
+        **evidence.integrity,
         "decision_provenance_partition_ok": bool(identity_ok),
         "project_exposure_credits": ops.attrs["project_exposure"],
         "timeout_deviation_branches": int(len(flagged)),
@@ -261,25 +261,26 @@ def key_findings(t: dict, meta: dict) -> list[dict]:
 
 # ---------------------------------------------------------------- evidence cache
 
-CACHE_PARTS = (".episodes.pkl", ".daily.pkl", ".integrity.json")
+FRAMES = ("episodes", "daily", "validation_errors", "requests")  # the DataFrame fields of Evidence
+CACHE_PARTS = (*(f".{name}.pkl" for name in FRAMES), ".integrity.json")
 
 
 def _file_sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def save_cache(cache: Path, fingerprint: dict, episodes, daily, integrity) -> None:
+def save_cache(cache: Path, fingerprint: dict, evidence: Evidence) -> None:
     """Write the loaded evidence with the fingerprint it was built from and the hash of each cache file."""
     cache.parent.mkdir(parents=True, exist_ok=True)
-    episodes.to_pickle(cache.with_suffix(".episodes.pkl"))
-    daily.to_pickle(cache.with_suffix(".daily.pkl"))
-    cache.with_suffix(".integrity.json").write_text(json.dumps(integrity), encoding="utf-8")
+    for name in FRAMES:
+        getattr(evidence, name).to_pickle(cache.with_suffix(f".{name}.pkl"))
+    cache.with_suffix(".integrity.json").write_text(json.dumps(evidence.integrity), encoding="utf-8")
     record = {**fingerprint, "files": {s: _file_sha(cache.with_suffix(s)) for s in CACHE_PARTS}}
     cache.with_suffix(".fingerprint.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
 
 
-def load_cache(cache: Path, fingerprint: dict):
-    """Return cached (episodes, daily, integrity) only if it matches the current evidence and code, else None."""
+def load_cache(cache: Path, fingerprint: dict) -> Evidence | None:
+    """Return the cached Evidence only if it matches the current evidence and code, else None."""
     record_path = cache.with_suffix(".fingerprint.json")
     if not all(cache.with_suffix(s).exists() for s in CACHE_PARTS):
         return None
@@ -293,8 +294,8 @@ def load_cache(cache: Path, fingerprint: dict):
     if any(record.get("files", {}).get(s) != _file_sha(cache.with_suffix(s)) for s in CACHE_PARTS):
         print(f"Cache {cache} files do not match their recorded hashes; rebuilding from evidence.")
         return None
-    return (pd.read_pickle(cache.with_suffix(".episodes.pkl")), pd.read_pickle(cache.with_suffix(".daily.pkl")),
-            json.loads(cache.with_suffix(".integrity.json").read_text(encoding="utf-8")))
+    return Evidence(*(pd.read_pickle(cache.with_suffix(f".{name}.pkl")) for name in FRAMES),
+                    json.loads(cache.with_suffix(".integrity.json").read_text(encoding="utf-8")))
 
 
 # ---------------------------------------------------------------- main
@@ -309,14 +310,14 @@ def main(argv=None) -> int:
     fingerprint = evidence_fingerprint(ROOT)
     cached = load_cache(args.cache, fingerprint) if args.cache else None
     if cached is not None:
-        episodes, daily, integrity = cached
+        evidence = cached
         cache_state = "used"
     else:
-        episodes, daily, integrity = load_evidence(ROOT)
-        episodes = add_recovery(episodes, daily)
+        evidence = load_evidence(ROOT)
+        evidence = evidence._replace(episodes=add_recovery(evidence.episodes, evidence.daily))
         cache_state = "not_requested"
         if args.cache:
-            save_cache(args.cache, fingerprint, episodes, daily, integrity)
+            save_cache(args.cache, fingerprint, evidence)
             cache_state = "rebuilt"
     evidence_source = {
         "cache_state": cache_state, "cache_used": cache_state == "used",
@@ -326,7 +327,7 @@ def main(argv=None) -> int:
         "evidence_hashes_verified_this_run": cache_state != "used",
     }
 
-    tables, meta = build_tables(episodes, daily, integrity)
+    tables, meta = build_tables(evidence)
     meta["evidence_source"] = evidence_source
     out = args.output
     (out / "tables").mkdir(parents=True, exist_ok=True)
@@ -343,7 +344,9 @@ def main(argv=None) -> int:
 
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     sources = {p: hashlib.sha256((ROOT / p).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
-               for p in ("src/analysis/report2_stage5.py", "scripts/run_report2_stage5.py",
+               for p in ("src/analysis/report2_stage5.py", "src/analysis/report2_revision.py",
+                         "src/agents/rule_variants.py", "configs/report2/revision_analyses.json",
+                         "scripts/run_report2_stage5.py",
                          "scripts/report2_stage5_figures.py", "configs/report2/protocol.json")
                if (ROOT / p).exists()}
     manifest = {

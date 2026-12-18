@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "study_id": "business_shocks_report2_v1",
+  "status": "post_hoc_exploratory",
+  "declared_on": "2026-12-07",
+  "context": "Response to the review of the 27 November 2026 draft. Declared before any of the analyses below was computed. None replaces a frozen primary estimand, comparator or cohort; all are reported as post hoc and exploratory.",
+  "model_calls": 0,
+  "frozen_protocol_unchanged": "configs/report2/protocol.json",
+  "analyses": {
+    "rule_variants": {
+      "purpose": "Simple, economically motivated rule baselines (review P1.1). The adaptive rule remains the primary comparator.",
+      "family": "Static price multiplier m in {0.9, 1.0, 1.1}; order up to k days of expected demand at that price, k in {3, 5, 7}; expected daily demand = mean of the last 14 history rows (training mean if empty) times m^-elasticity; net of stock on hand and on order; capped by the order limit and cash.",
+      "premium_only": "The grid point k=5, m=1.1.",
+      "selection": "Choose one grid point by the highest mean contribution over the two frozen development cases x four conditions at elasticity 1.5. Evaluation blocks are not used for selection.",
+      "evaluation": "Run every grid point deterministically from the saved matched prefixes of all 72 block-elasticity groups x 4 conditions; report the selected point and premium-only, and the full grid in an appendix.",
+      "status_in_paper": "post hoc secondary comparators"
+    },
+    "valuation_sensitivity": {
+      "purpose": "Holding-cost and terminal-value sensitivity of recorded trajectories (review P1.2).",
+      "holding_multipliers": [0, 0.5, 1, 2],
+      "salvage_fractions": [1, 0.75, 0.5],
+      "definitions": "C(a) = gross margin - a * holding cost. C_s = C - (1 - s) * V_end, where V_end is the purchase-cost value of stock on hand and paid orders in transit after day 21 (terminal assets minus final cash).",
+      "interpretation": "Ex post re-scoring of the same actions; not re-optimised behaviour."
+    },
+    "heterogeneity": {
+      "purpose": "Effect size and heterogeneity at the right level (review P1.3).",
+      "measures": "Per-series mean over three windows; median and IQR of block contrasts; leave-one-series-out and leave-one-window-out ranges of the condition mean; contrast relative to the adaptive rule's contribution in the same block and condition.",
+      "inference": "Descriptive only; no tests that treat decisions, runs or blocks as independent."
+    },
+    "operational_audit": {
+      "purpose": "Validation-error taxonomy, latency distribution, tokens and cost (review P1.4).",
+      "taxonomy": "Classify every recorded validation error message into JSON parse, completion not finished, action keys, field set, quantity, price multiplier, or cash.",
+      "latency": "p50, p95, p99 and maximum over completed requests in the final evidence."
+    },
+    "reliability_selection": {
+      "purpose": "Completed-run versus end-to-end reliability (review P0.7).",
+      "comparison": "Completed branches that were restarted versus never-restarted realizations of the same block, condition and setting.",
+      "status_in_paper": "exploratory"
+    },
+    "recovery_thresholds": {
+      "purpose": "Recovery robustness (review P1.5).",
+      "tolerances": [0.1, 0.2, 0.3],
+      "additional": "Cumulative lost sales on days 15-21."
+    }
+  }
+}

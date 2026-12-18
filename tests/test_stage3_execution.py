@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from budget_fixture import manifest
+from tests.budget_fixture import manifest
 from src.benchmarks.budget import BudgetLedger
 from src.benchmarks.errors import BudgetStop, DecisionFailure, GatewayFailure
 from src.benchmarks.reasoning_records import recording_evaluator

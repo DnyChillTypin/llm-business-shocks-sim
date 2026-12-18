@@ -7,10 +7,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from scripts import build_report2
+from scripts import build_report3
 from scripts import run_report2_stage5 as runner
 from src.analysis.report2_stage5 import (
-    OUTCOMES, block_means, describe, evidence_fingerprint, history_contrasts, paired_contrasts, recovery_delay,
+    OUTCOMES, Evidence, block_means, branch_logs, describe, evidence_fingerprint, history_contrasts, paired_contrasts, recovery_delay,
     reliability, restart_events, restart_summary, verify_claim_evidence,
 )
 from src.experiments.report2 import evidence_hashes
@@ -254,6 +254,20 @@ class TestEvidenceHashes(unittest.TestCase):
             verify_claim_evidence(self.batch, self.claim, llm=True)
 
 
+class TestBranchLogs(unittest.TestCase):
+    def test_errors_by_stage_and_finished_requests_only(self):
+        actions = [{"date": "d1", "validation_errors": ["bad json", "still bad"]}, {"date": "d2"}]
+        attempts = [{"event": "started", "logical_request_id": "x:d1"},
+                    {"event": "finished", "status": "completed", "latency_seconds": 2.0, "logical_request_id": "x:d1",
+                     "usage": {"prompt_tokens": 10, "completion_tokens": 3}},
+                    {"event": "finished", "status": "failed", "logical_request_id": "x:d1:repair:1", "usage": None}]
+        errors, requests = branch_logs(actions, attempts)
+        self.assertEqual([(e["date"], e["stage"], e["message"]) for e in errors],
+                         [("d1", "first_response", "bad json"), ("d1", "repair", "still bad")])
+        self.assertEqual([(r["status"], r["repair"], r["input_tokens"], r["output_tokens"]) for r in requests],
+                         [("completed", False, 10, 3), ("failed", True, 0, 0)])
+
+
 class TestEvidenceCache(unittest.TestCase):
     def test_fingerprint_tracks_claim_files(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -269,31 +283,34 @@ class TestEvidenceCache(unittest.TestCase):
     def test_stale_or_tampered_cache_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             cache = Path(tmp) / "evidence"
-            episodes, daily = pd.DataFrame({"a": [1]}), pd.DataFrame({"b": [2]})
+            evidence = Evidence(*(pd.DataFrame({name: [i]}) for i, name in enumerate(runner.FRAMES)),
+                                {"llm_branches": 1})
             current = {"fingerprint": "f1", "claim_files": 1, "analysis_source_sha256": "s"}
             self.assertIsNone(runner.load_cache(cache, current))  # no cache yet
-            runner.save_cache(cache, current, episodes, daily, {"llm_branches": 1})
+            runner.save_cache(cache, current, evidence)
             loaded = runner.load_cache(cache, current)
             self.assertIsNotNone(loaded)
-            self.assertEqual(loaded[2], {"llm_branches": 1})
+            for name in runner.FRAMES:
+                pd.testing.assert_frame_equal(getattr(loaded, name), getattr(evidence, name))
+            self.assertEqual(loaded.integrity, {"llm_branches": 1})
             self.assertIsNone(runner.load_cache(cache, {**current, "fingerprint": "f2"}))
-            pd.DataFrame({"a": [9]}).to_pickle(cache.with_suffix(".episodes.pkl"))
+            pd.DataFrame({"a": [9]}).to_pickle(cache.with_suffix(".requests.pkl"))
             self.assertIsNone(runner.load_cache(cache, current))
-            runner.save_cache(cache, current, episodes, daily, {})
+            runner.save_cache(cache, current, evidence)
             cache.with_suffix(".fingerprint.json").unlink()
             self.assertIsNone(runner.load_cache(cache, current))
 
 
 class TestManuscriptClaimMap(unittest.TestCase):
     def values(self):
-        v = build_report2.Values()
+        v = build_report3.Values()
         v.add("a.b", "$-$1{,}234", "tables/x.csv", "row s=1; column mean")
         return v
 
     def test_every_used_key_and_table_is_mapped(self):
         tex = ("% header mentions \\val{ignored.key}\nGap \\val{a.b} units. 50\\% \\val{a.b}\n"
                "\\input{generated/tab_main.tex}\n")
-        claims = build_report2.manuscript_claim_map(self.values(), tex, {"tab_main": "A & $-$2 \\\\\n\\midrule\n"})
+        claims = build_report3.manuscript_claim_map(self.values(), tex, {"tab_main": "A & $-$2 \\\\\n\\midrule\n"})
         self.assertEqual(claims["key"].tolist(), ["a.b", "tab_main.row1"])
         self.assertEqual(claims.loc[0, "value"], "-1,234")
         self.assertEqual(claims.loc[0, "source"], "tables/x.csv")
@@ -301,15 +318,15 @@ class TestManuscriptClaimMap(unittest.TestCase):
 
     def test_unmapped_key_fails(self):
         with self.assertRaisesRegex(ValueError, "undefined=\\['c.d'\\]"):
-            build_report2.manuscript_claim_map(self.values(), "\\val{a.b} \\val{c.d}", {})
+            build_report3.manuscript_claim_map(self.values(), "\\val{a.b} \\val{c.d}", {})
         v = self.values()
         v["e.f"] = "1"  # value without provenance
         with self.assertRaisesRegex(ValueError, "unmapped=\\['e.f'\\]"):
-            build_report2.manuscript_claim_map(v, "\\val{e.f}", {})
+            build_report3.manuscript_claim_map(v, "\\val{e.f}", {})
 
     def test_untraced_table_fails(self):
         with self.assertRaisesRegex(ValueError, "tables=\\['tab_unknown'\\]"):
-            build_report2.manuscript_claim_map(self.values(), "\\input{generated/tab_unknown.tex}", {})
+            build_report3.manuscript_claim_map(self.values(), "\\input{generated/tab_unknown.tex}", {})
 
 
 if __name__ == "__main__":

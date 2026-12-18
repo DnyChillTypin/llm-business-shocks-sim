@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from budget_fixture import manifest as budget_fixture
+from tests.budget_fixture import manifest as budget_fixture
 from src.benchmarks.budget import BudgetLedger
 from src.benchmarks.common import ROOT
 from src.benchmarks.errors import BudgetStop

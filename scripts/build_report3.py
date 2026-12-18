@@ -1,9 +1,9 @@
-"""Build the Report 2 PDF from report2/ sources and Stage 5 analysis outputs (no model calls).
+"""Build the Report 3 PDF from report3/ sources and the Report 2 experiment's Stage 5 analysis outputs (no model calls).
 
 1. Generate LaTeX number macros and tables from results/report2/analysis/tables (no hand-typed results).
 2. Assemble a build directory with sources, figures, the local LNCS class/style and generated files.
 3. Compile (pdflatex, bibtex, pdflatex x2; no shell escape, no package installation) and check the log.
-4. Write the PDF, page renders, a source bundle and a verification record to docs/report2/final/.
+4. Write the PDF, page renders, a source bundle and a verification record to docs/report3/final/.
 5. Optionally rebuild from the source bundle in isolation and compare page counts.
 """
 from __future__ import annotations
@@ -25,64 +25,24 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "report2"
+sys.path.insert(0, str(ROOT))
+
+from scripts.build_report3_revision import REVISION_TABLE_SOURCES, REVISION_TABLES, add_revision_macros  # noqa: E402
+from scripts.report3_claims import check_claims, claim_rows  # noqa: E402
+from scripts.report3_tex import (  # noqa: E402
+    POLICY_NAMES, SCENARIO_TEX, SCENARIOS, SHOCKS, Values, filters_text, frac, num, pct, tables_file,
+)
+
+SOURCE = ROOT / "report3"
 ANALYSIS = ROOT / "results/report2/analysis"
-BUILD = ROOT / "results/report2/report/build"
-FINAL = ROOT / "docs/report2/final"
+BUILD = ROOT / "results/report3/build"
+FINAL = ROOT / "docs/report3/final"
 TEMPLATE = ROOT / "docs/assets/LaTeX2e+Proceedings+Template+ZIP"
 MIKTEX = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/MiKTeX/miktex/bin/x64"
-SCENARIOS = ["control", "demand_surge", "demand_decline", "delivery_disruption"]
-SHOCKS = SCENARIOS[1:]
-SCENARIO_TEX = {"control": "Control", "demand_surge": "Demand surge", "demand_decline": "Demand decline",
-                "delivery_disruption": "Delivery disruption"}
-
-
-# ---------------------------------------------------------------- formatting
-
-def num(x, digits=0, sign=False):
-    """LaTeX number: thousands separators, true minus sign, optional explicit plus."""
-    if pd.isna(x):
-        return "--"
-    text = f"{abs(x):,.{digits}f}".replace(",", "{,}")
-    if round(x, digits) < 0:
-        return f"$-${text}"
-    return f"$+${text}" if sign and round(x, digits) > 0 else text
-
-
-def pct(x, digits=1):
-    return "--" if pd.isna(x) else f"{100 * x:.{digits}f}\\%"
-
-
-def frac(a, b):
-    return f"{int(a)}/{int(b)}"
-
-
-# ---------------------------------------------------------------- macros
-
-class Values(dict):
-    """Typeset macro values (key -> LaTeX) with provenance: `source[key] = (source file, derivation)`."""
-
-    def __init__(self):
-        super().__init__()
-        self.source: dict[str, tuple[str, str]] = {}
-
-    def add(self, key: str, value: str, source: str, derivation: str) -> None:
-        self[key] = value
-        self.source[key] = (source, derivation)
-
-
-def filters_text(row, keys) -> str:
-    return ", ".join(f"{k}={row[k]}" for k in keys)
-
-
 LEGACY_STATUS = "docs/results/stage6/status.json"
 LEGACY_CONTRASTS = "docs/results/stage6/paired_shock_contrasts.csv"
 PROTOCOL_FILE = "configs/report2/protocol.json"
 MANIFEST_FILE = "results/report2/analysis/analysis_manifest.json"
-
-
-def tables_file(name: str) -> str:
-    return f"results/report2/analysis/tables/{name}.csv"
 
 
 def build_macros(t: dict, manifest: dict, legacy: dict) -> Values:
@@ -97,6 +57,9 @@ def build_macros(t: dict, manifest: dict, legacy: dict) -> Values:
             for s in ("mean", "median", "min", "max"):
                 v.add(f"{base}.{s}", num(r[s], d), src, f"{where}; column {s} ({d} dp)")
                 v.add(f"{base}.{s}s", num(r[s], d, sign=True), src, f"{where}; column {s} ({d} dp, signed)")
+            v.add(f"{base}.absmean", num(abs(r["mean"]), d), src, f"{where}; absolute value of column mean ({d} dp)")
+            v.add(f"{base}.tied", str(int(r["n_blocks"] - r["n_positive"] - r["n_negative"])), src,
+                  f"{where}; n_blocks - n_positive - n_negative")
             v.add(f"{base}.pos", str(int(r["n_positive"])), src, f"{where}; column n_positive")
             v.add(f"{base}.neg", str(int(r["n_negative"])), src, f"{where}; column n_negative")
             v.add(f"{base}.n", str(int(r["n_blocks"])), src, f"{where}; column n_blocks")
@@ -182,9 +145,6 @@ def build_macros(t: dict, manifest: dict, legacy: dict) -> Values:
     codes = sorted(int(x) for x in ev.loc[ev["cause_group"] == "server_error", "http_status"].dropna())
     v.add("rst.total.server_error_http", " and ".join(str(x) for x in codes), tables_file("restart_events"),
           "http_status of events with cause_group=server_error, sorted")
-    total = rs.set_index("cohort").loc["total"]
-    if total["cause_other"] or total["restart_events"] - total["restarts_with_reserve"] != total["cause_no_failed_request"]:
-        raise ValueError("Report text assumes every restart without a failed request is the only kind without a reserve")
 
     rec = t["recovery"]
     src = tables_file("recovery")
@@ -215,13 +175,14 @@ def build_macros(t: dict, manifest: dict, legacy: dict) -> Values:
     src = tables_file("main_block_contrasts")
     v.add("main.cells_llm_ahead", str(int((main["raw_vs_adaptive"] > 0).sum())), src, "count of rows with raw_vs_adaptive > 0")
     v.add("main.cells_total", str(len(main)), src, "number of block-condition rows")
+    v.add("main.cells_tied", str(int((main["raw_vs_adaptive"] == 0).sum())), src, "count of rows with raw_vs_adaptive == 0")
+
+    add_revision_macros(v, t)
 
     el = t["elasticity_summary"]
     raw = el[el.measure == "raw_vs_adaptive"]
     v.add("el.max_pos", str(int(raw["n_positive"].max())), tables_file("elasticity_summary"),
           "max of n_positive over rows with measure=raw_vs_adaptive")
-    if int(raw.loc[raw.scenario == "control", "n_positive"].max()) != 0:
-        raise ValueError("Report text states the LLM policy is never ahead under control in the elasticity cohort")
 
     dev = t["timeout_deviation_branches"]
     keys = ["elasticity", "scenario", "measure"]
@@ -275,10 +236,10 @@ def build_macros(t: dict, manifest: dict, legacy: dict) -> Values:
 
 
 def macros_tex(values: dict[str, str]) -> str:
-    lines = ["% Generated by scripts/build_report2.py from results/report2/analysis. Do not edit.",
+    lines = ["% Generated by scripts/build_report3.py from results/report2/analysis. Do not edit.",
              "\\makeatletter",
              "\\newcommand{\\val}[1]{\\ifcsname r2@#1\\endcsname\\csname r2@#1\\endcsname"
-             "\\else\\PackageError{report2}{Unknown value #1}{}\\textbf{??}\\fi}"]
+             "\\else\\PackageError{report3}{Unknown value #1}{}\\textbf{??}\\fi}"]
     for key in sorted(values):
         if not re.fullmatch(r"[A-Za-z0-9_.]+", key):
             raise ValueError(f"Unsafe macro key {key}")
@@ -398,9 +359,29 @@ def table_recovery(t) -> str:
     return "\n".join(rows) + "\n"
 
 
+def table_levels(t) -> str:
+    lv = t["main_outcome_levels"].set_index(["scenario", "outcome"])
+    fx = t["main_summary"].set_index(["measure", "scenario"])
+    rows = []
+    for sc in SCENARIOS:
+        for i, p in enumerate(("llm", "adaptive", "fixed")):
+            cells = [num(lv.loc[(sc, "contribution"), p]), num(lv.loc[(sc, "gross_margin"), p]),
+                     num(lv.loc[(sc, "holding_cost"), p]), pct(lv.loc[(sc, "fill_rate"), p]),
+                     num(lv.loc[(sc, "terminal_inventory"), p])]
+            last = ""
+            if p == "llm":
+                r = fx.loc[("raw_vs_fixed", sc)]
+                last = f"{num(r['mean'])} ({frac(r['n_positive'], r['n_blocks'])})"
+            rows.append(f"{SCENARIO_TEX[sc] if i == 0 else ''} & {POLICY_NAMES[p]} & " + " & ".join(cells) + f" & {last} \\\\")
+        if sc != SCENARIOS[-1]:
+            rows.append("\\addlinespace")
+    return "\n".join(rows) + "\n"
+
+
 TABLES = {"tab_main": table_main, "tab_mechanism": table_mechanism, "tab_history": table_history,
           "tab_elasticity": table_elasticity, "tab_reliability": table_reliability,
-          "tab_operations": table_operations, "tab_recovery": table_recovery}
+          "tab_operations": table_operations, "tab_recovery": table_recovery, "tab_levels": table_levels,
+          **REVISION_TABLES}
 
 # Source and derivation of every generated table, for the manuscript claim map.
 TABLE_SOURCES = {
@@ -425,9 +406,13 @@ TABLE_SOURCES = {
                        "operational_accounting ledger_attempts, attempts_in_interrupted_runs, known_credits, "
                        "unknown_charge_reserves, total_exposure; restart_summary restart_events, distinct_branches; "
                        "Total row sums the cohorts"),
+    "tab_levels": (f"{tables_file('main_outcome_levels')}; {tables_file('main_summary')}",
+                   "main_outcome_levels contribution, gross_margin, holding_cost, fill_rate, terminal_inventory for "
+                   "llm/adaptive/fixed; main_summary raw_vs_fixed mean (n_positive/n_blocks)"),
     "tab_recovery": (tables_file("recovery"),
                      "rows scope=all_blocks, elasticity=1.5, group in (llm_main, adaptive, fixed) x shock; "
                      "recovered_share (recovered/trajectories), median_delay_if_recovered"),
+    **REVISION_TABLE_SOURCES,
 }
 
 
@@ -489,6 +474,13 @@ def compile_pdf(build: Path) -> dict:
             log = (build / "main.log").read_text(errors="replace") if (build / "main.log").exists() else result.stdout
             errors = [l for l in log.splitlines() if l.startswith("!")][:10]
             raise RuntimeError(f"{tool} failed: {errors or result.stdout[-2000:]}")
+    # Labels can take more passes to settle once floats move; rerun a bounded number of times.
+    for _ in range(3):
+        if "Rerun to get" not in (build / "main.log").read_text(errors="replace"):
+            break
+        result = tex("pdflatex", ["main.tex"], build)
+        if result.returncode != 0:
+            raise RuntimeError(f"pdflatex rerun failed: {result.stdout[-2000:]}")
     log = (build / "main.log").read_text(errors="replace")
     blg = (build / "main.blg").read_text(errors="replace") if (build / "main.blg").exists() else ""
     overfull = re.findall(r"Overfull \\hbox \((\d+\.?\d*)pt too wide\)", log)
@@ -545,7 +537,9 @@ def compile_with_font_fallback(build: Path) -> dict:
                 or "generated/" in message:
             raise
         (build / "generated/fonts.tex").write_text(
-            "% newtx is incomplete in this TeX installation; using the default font.\n", encoding="utf-8")
+            "% newtx is incomplete in this TeX installation; using the default font.\n\\usepackage{amsmath}\n",
+            encoding="utf-8",
+        )
         checks = compile_pdf(build)
         checks["font_fallback_reason"] = message[:300]
         return checks
@@ -563,15 +557,17 @@ def main(argv=None) -> int:
     manifest = json.loads((ANALYSIS / "analysis_manifest.json").read_text(encoding="utf-8"))
     t = {p.stem: pd.read_csv(p) for p in (ANALYSIS / "tables").glob("*.csv") if p.stem != "episodes"}
     legacy = json.loads((ROOT / "docs/results/stage6/status.json").read_text(encoding="utf-8"))
+    check_claims(t)  # fails before generating anything if a statement in the prose no longer holds
     values = build_macros(t, manifest, legacy)
 
     table_text = assemble(BUILD, values, t)
     # Fails before compiling if the manuscript uses a value or table without a source mapping.
-    claims = manuscript_claim_map(values, (SOURCE / "main.tex").read_text(encoding="utf-8"), table_text)
+    claims = pd.concat([manuscript_claim_map(values, (SOURCE / "main.tex").read_text(encoding="utf-8"), table_text),
+                        pd.DataFrame(claim_rows())], ignore_index=True)
     checks = compile_with_font_fallback(BUILD)
 
     FINAL.mkdir(parents=True, exist_ok=True)
-    pdf = FINAL / "report2.pdf"
+    pdf = FINAL / "report3.pdf"
     shutil.copy2(BUILD / "main.pdf", pdf)
     claims.to_csv(FINAL / "claim_map.csv", index=False)
     pages_dir = FINAL / "pages"
@@ -580,7 +576,7 @@ def main(argv=None) -> int:
     pages_dir.mkdir()
     subprocess.run([str(MIKTEX / "pdftoppm.exe"), "-png", "-r", "70", str(pdf), str(pages_dir / "page")], check=True)
 
-    bundle = FINAL / "report2_source_bundle.zip"
+    bundle = FINAL / "report3_source_bundle.zip"
     with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as z:
         for p in sorted(BUILD.rglob("*")):
             if p.is_file() and p.suffix in {".tex", ".bib", ".cls", ".bst", ".pdf"} and p.name != "main.pdf":
@@ -600,7 +596,7 @@ def main(argv=None) -> int:
         "analysis_manifest_sha256": sha256(ANALYSIS / "analysis_manifest.json"),
         "analysis_git_commit": manifest.get("git_commit"),
         "values_generated": len(values),
-        "claim_map": {"path": "docs/report2/final/claim_map.csv", "sha256": sha256(FINAL / "claim_map.csv"),
+        "claim_map": {"path": "docs/report3/final/claim_map.csv", "sha256": sha256(FINAL / "claim_map.csv"),
                       "values_used_in_manuscript": int((claims["kind"] == "value").sum()),
                       "generated_table_rows": int((claims["kind"] == "table_row").sum()),
                       "unmapped_items": 0},

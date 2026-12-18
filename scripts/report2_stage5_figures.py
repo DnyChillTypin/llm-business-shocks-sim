@@ -55,14 +55,14 @@ def legend_top(ax, ncol=3, handles=None):
               handlelength=1.1, columnspacing=1.2, **kwargs)
 
 
-def strip(ax, positions, values_list, color, offset=0.0, width=0.22, label=None):
-    """Block-level dots (jittered, ringed) with an ink median tick."""
+def strip(ax, positions, values_list, color, offset=0.0, width=0.22, label=None, marker="o"):
+    """Block-level dots (jittered, ringed) with an ink median tick. Distinct markers keep series apart in grey."""
     rng = np.random.default_rng(7)
     for i, (x, values) in enumerate(zip(positions, values_list)):
         v = np.asarray(values, dtype=float)
         jitter = rng.uniform(-width / 2, width / 2, len(v))
         ax.scatter(x + offset + jitter, v, s=9, color=color, edgecolor=SURFACE, linewidth=0.5, zorder=3,
-                   label=label if i == 0 else None, alpha=0.9)
+                   label=label if i == 0 else None, alpha=0.9, marker=marker)
         ax.plot([x + offset - width * 0.75, x + offset + width * 0.75], [np.median(v)] * 2,
                 color=INK, linewidth=1.6, zorder=4)
 
@@ -86,10 +86,11 @@ def fig_main_contrasts(t, out):
     strip(axes[0], range(4), [m.loc[m.scenario == s, "raw_vs_adaptive"] for s in SCENARIOS], BLUE)
     axes[0].set_xticks(range(4), [LABEL[s] for s in SCENARIOS])
     axes[0].set_title("(a) LLM minus adaptive", loc="left")
-    axes[0].set_ylabel("Contribution difference, days 8\u201321")
+    axes[0].set_ylabel("Difference in contribution, days 8\u201321\n(synthetic units)")
     strip(axes[1], range(3), [m.loc[m.scenario == s, "adjusted_vs_adaptive"] for s in SCENARIOS[1:]], BLUE)
     axes[1].set_xticks(range(3), [LABEL[s] for s in SCENARIOS[1:]])
     axes[1].set_title("(b) Control-adjusted interaction", loc="left")
+    axes[1].set_ylabel("Relative shock response (synthetic units)")
     for ax in axes:
         zero(ax); money(ax); ax.grid(axis="x", visible=False)
     fig.tight_layout(w_pad=1.5)
@@ -103,16 +104,17 @@ def fig_gap_decomposition(t, out):
     fig, ax = plt.subplots(figsize=(WIDTH, 1.55))
     y = np.arange(4)[::-1]
     ax.barh(y, margin, height=0.5, color=BLUE, edgecolor=SURFACE, linewidth=1.2,
-            label="Gross margin (pricing and volume)", zorder=3)
-    ax.barh(y, holding, left=margin, height=0.5, color=ORANGE, edgecolor=SURFACE, linewidth=1.2,
-            label="Extra holding cost", zorder=3)
+            label="\u0394Gross margin = \u0394Revenue \u2212 \u0394COGS", zorder=3)
+    ax.barh(y, holding, left=margin, height=0.5, color=ORANGE, edgecolor=SURFACE, linewidth=1.2, hatch="////",
+            label="\u2212\u0394Holding cost", zorder=3)
     for yi, total in zip(y, margin + holding):
-        ax.text(total - 50, yi, f"{total:,.0f}".replace("-", "\u2212"), va="center", ha="right", color=INK)
+        ax.text(total - 50, yi, "\u0394C = " + f"{total:,.0f}".replace("-", "\u2212"), va="center", ha="right",
+                color=INK)
     ax.set_yticks(y, [LABEL[s].replace("\n", " ") for s in SCENARIOS])
-    ax.set_xlim(min(margin + holding) * 1.22, 120)
+    ax.set_xlim(min(margin + holding) * 1.42, 120)
     ax.set_xticks([-3000, -2000, -1000, 0])
     zero(ax, "x"); money(ax, "x"); ax.grid(axis="y", visible=False)
-    ax.set_xlabel("LLM minus adaptive (mean of 36 blocks)")
+    ax.set_xlabel("LLM policy minus adaptive rule, days 8\u201321 (synthetic units; mean of 36 blocks)")
     legend_top(ax, ncol=2)
     fig.tight_layout()
     return save(fig, out, "fig_gap_decomposition")
@@ -121,14 +123,14 @@ def fig_gap_decomposition(t, out):
 def fig_history(t, out):
     h = t["history_block_contrasts"]
     fig, ax = plt.subplots(figsize=(WIDTH, 2.1))
-    for ab, color, off, name in (("frozen", BLUE, -0.18, "Full minus frozen history"),
-                                 ("none", ORANGE, 0.18, "Full minus no history")):
+    for ab, color, off, name, marker in (("frozen", BLUE, -0.18, "Full minus frozen history", "o"),
+                                         ("none", ORANGE, 0.18, "Full minus no history", "^")):
         part = h[h.ablation == ab]
         strip(ax, range(4), [part.loc[part.scenario == s, "full_minus_ablation"] for s in SCENARIOS], color,
-              offset=off, width=0.26, label=name)
+              offset=off, width=0.26, label=name, marker=marker)
     ax.set_xticks(range(4), [LABEL[s].replace("\n", " ") for s in SCENARIOS])
     zero(ax); money(ax); ax.grid(axis="x", visible=False)
-    ax.set_ylabel("Contribution difference")
+    ax.set_ylabel("Difference in contribution\n(synthetic units)")
     legend_top(ax, ncol=2)
     fig.tight_layout()
     return save(fig, out, "fig_history_contrasts")
@@ -137,15 +139,15 @@ def fig_history(t, out):
 def fig_elasticity(t, out):
     rows = t["elasticity_blocks"]
     fig, axes = plt.subplots(1, 2, figsize=(WIDTH, 2.3), gridspec_kw={"width_ratios": [4, 3]})
-    for e, off in ((0.75, -0.25), (1.5, 0.0), (2.25, 0.25)):
+    for e, off, marker in ((0.75, -0.25, "o"), (1.5, 0.0, "s"), (2.25, 0.25, "^")):
         part = rows[rows.elasticity == e]
         strip(axes[0], range(4), [part.loc[part.scenario == s, "raw_vs_adaptive"] for s in SCENARIOS],
-              ORDINAL[e], offset=off, width=0.2, label=f"Elasticity {e}")
+              ORDINAL[e], offset=off, width=0.2, label=f"Elasticity {e}", marker=marker)
         strip(axes[1], range(3), [part.loc[part.scenario == s, "adjusted_vs_adaptive"] for s in SCENARIOS[1:]],
-              ORDINAL[e], offset=off, width=0.2)
+              ORDINAL[e], offset=off, width=0.2, marker=marker)
     axes[0].set_xticks(range(4), [LABEL[s] for s in SCENARIOS])
     axes[1].set_xticks(range(3), [LABEL[s] for s in SCENARIOS[1:]])
-    axes[0].set_ylabel("Contribution difference")
+    axes[0].set_ylabel("Difference in contribution\n(synthetic units)")
     axes[1].set_title("(b) Control-adjusted", loc="left", pad=3)
     for ax in axes:
         zero(ax); money(ax); ax.grid(axis="x", visible=False)
@@ -160,21 +162,22 @@ def fig_reliability(t, out):
     r = t["reliability"].set_index("setting")
     order = ["main", "main_diagnostic", "history_frozen", "history_none", "elasticity_0.75", "elasticity_2.25"]
     r = r.loc[order]
-    parts = [("First response valid", r["first_pass_valid"] / r["completed_decisions"], BLUE, "#ffffff"),
-             ("Valid after one repair", r["successful_repairs"] / r["completed_decisions"], ORANGE, "#ffffff"),
-             ("Adaptive fallback", r["fallback_days"] / r["completed_decisions"], AQUA, INK)]
+    parts = [("First response valid", r["first_pass_valid"] / r["completed_decisions"], BLUE, "#ffffff", None),
+             ("Valid after one repair", r["successful_repairs"] / r["completed_decisions"], ORANGE, "#ffffff", "////"),
+             ("Adaptive fallback", r["fallback_days"] / r["completed_decisions"], AQUA, INK, "....")]
     fig, ax = plt.subplots(figsize=(WIDTH, 2.0))
     y = np.arange(len(order))[::-1]
     left = np.zeros(len(order))
-    for name, share, color, text in parts:
-        ax.barh(y, share, left=left, height=0.55, color=color, edgecolor=SURFACE, linewidth=1.2, label=name, zorder=3)
+    for name, share, color, text, hatch in parts:
+        ax.barh(y, share, left=left, height=0.55, color=color, edgecolor=SURFACE, linewidth=1.2, label=name, zorder=3,
+                hatch=hatch)
         for yi, l, s in zip(y, left, share):
             if s >= 0.12:
                 ax.text(l + s / 2, yi, f"{s:.0%}", ha="center", va="center", color=text, fontsize=6.5)
         left += share.to_numpy()
     for yi, f in zip(y, r["fallback_days"] / r["completed_decisions"]):
         ax.text(1.01, yi, f"{f:.1%}", va="center", ha="left", color=INK2, fontsize=6.5)
-    ax.set_yticks(y, [SETTING_LABEL[s] for s in order])
+    ax.set_yticks(y, [f"{SETTING_LABEL[s]}, n={int(n):,}" for s, n in zip(order, r["completed_decisions"])])
     ax.set_xlim(0, 1); ax.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0))
     ax.grid(axis="y", visible=False)
     ax.set_xlabel("Share of executed decisions")
@@ -187,13 +190,14 @@ def fig_event_daily(t, out):
     e = t["main_event_daily"]
     fig, axes = plt.subplots(2, 4, figsize=(WIDTH, 2.9), sharex=True, sharey="row")
     for j, s in enumerate(SCENARIOS):
-        for i, (col, ylabel) in enumerate((("contribution", "Daily contribution"), ("closing_inventory", "Closing stock"))):
+        for i, (col, ylabel) in enumerate((("contribution", "Contribution\n(synthetic units/day)"),
+                                           ("closing_inventory", "Closing stock\n(units)"))):
             ax = axes[i, j]
             if s != "control":
                 ax.axvspan(7.5, 14.5, color=GRID, alpha=0.55, linewidth=0, zorder=0)
-            for policy, color, name in (("llm", BLUE, "LLM policy"), ("adaptive", ORANGE, "Adaptive rule")):
+            for policy, color, name, style in (("llm", BLUE, "LLM policy", "-"), ("adaptive", ORANGE, "Adaptive rule", "--")):
                 d = e[(e.policy == policy) & (e.scenario == s)]
-                ax.plot(d["day"], d[col], color=color, label=name, zorder=3)
+                ax.plot(d["day"], d[col], color=color, label=name, zorder=3, linestyle=style)
             if i == 0:
                 ax.set_title(LABEL[s].replace("\n", " "), loc="left", fontsize=7)
             if j == 0:

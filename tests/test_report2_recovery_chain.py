@@ -4,7 +4,7 @@ import shutil
 import unittest
 from unittest.mock import Mock, patch
 
-import test_report2_recovery as fixtures
+from tests import test_report2_recovery as fixtures
 from src.benchmarks.budget import BudgetLedger
 from src.experiments.kaggle_protocol import write
 from src.research.report2 import ROOT, canonical_hash, read_json

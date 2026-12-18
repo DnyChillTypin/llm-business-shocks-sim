@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from budget_fixture import manifest as mock_allowance
+from tests.budget_fixture import manifest as mock_allowance
 from src.benchmarks.budget import BudgetLedger
 from src.benchmarks.errors import BudgetStop
 from src.research.report2 import ROOT, PROTOCOL, canonical_hash, read_json

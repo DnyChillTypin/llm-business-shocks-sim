@@ -12,7 +12,7 @@ import httpx
 import openai
 
 from src.benchmarks.common import CallLimitReached, GatewayFailure, install_gateway_clients, settings
-from budget_fixture import ledger
+from tests.budget_fixture import ledger
 
 
 class GatewayTests(unittest.TestCase):

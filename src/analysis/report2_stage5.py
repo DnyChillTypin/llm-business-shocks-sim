@@ -20,6 +20,7 @@ import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -35,6 +36,7 @@ FIRST_RESPONSE_DAY = 8
 RESPONSE_DAYS = 14
 FROZEN_TIMEOUT_SECONDS = 90
 COHORT_DIRS = {"main": "production", "history": "history", "elasticity": "elasticity"}
+BASELINE_DIR = "production/baselines"
 EPISODE_KEYS = ["block_id", "store_id", "product_id", "window_id", "scenario", "history",
                 "elasticity", "realization", "policy"]
 
@@ -108,7 +110,21 @@ def recovery_delay(shock_inventory, shock_lost_sales, control_inventory, *, cand
 
 # ---------------------------------------------------------------- evidence loading
 
-def load_branch(run_dir: Path, request_dir: Path | None) -> tuple[dict, pd.DataFrame]:
+def branch_logs(actions: list[dict], attempts: list[dict]) -> tuple[list[dict], list[dict]]:
+    """One LLM branch's validation errors (one row per message) and finished API requests."""
+    errors = [{"date": action["date"], "stage": "first_response" if i == 0 else "repair", "message": message}
+              for action in actions for i, message in enumerate(action.get("validation_errors", []))]
+    requests = [{"status": e.get("status"), "latency_seconds": e.get("latency_seconds"),
+                 "returned_model": e.get("returned_model"), "requested_model": e.get("requested_model"),
+                 "input_tokens": (e.get("usage") or {}).get("prompt_tokens", 0),
+                 "output_tokens": (e.get("usage") or {}).get("completion_tokens", 0),
+                 "repair": str(e.get("logical_request_id", "")).endswith(":repair:1")}
+                for e in attempts if e.get("event") == "finished"]
+    return errors, requests
+
+
+def load_branch(run_dir: Path, request_dir: Path | None) -> tuple[dict, pd.DataFrame, tuple[list[dict], list[dict]]]:
+    """Validated outcomes, daily rows and (for LLM branches, else empty) the branch_logs of one branch."""
     summary = read_json(run_dir / "summary.json")
     manifest = read_json(run_dir / "run_manifest.json")
     prefix = read_json(run_dir / "prefix_audit.json")
@@ -131,16 +147,20 @@ def load_branch(run_dir: Path, request_dir: Path | None) -> tuple[dict, pd.DataF
         "restored_state_sha256": prefix["restored_state_sha256"],
         "initial_assets": summary["initial_assets_at_split"],
         "terminal_assets": summary["terminal_assets"],
+        "final_funds": summary["final_funds"],
         "completed_decisions": summary["completed_decisions"],
         "first_pass_valid": summary["first_pass_valid"],
         "repair_attempts": summary["repair_attempts"],
         "successful_repairs": summary["successful_repairs"],
         "fallback_days": summary["fallback_days"],
     }
+    logs = [], []
     if request_dir is not None:
-        record.update(api_usage(read_jsonl(request_dir / "api_attempts.jsonl")))
+        attempts = read_jsonl(request_dir / "api_attempts.jsonl")
+        record.update(api_usage(attempts))
+        logs = branch_logs(actions, attempts)
     daily = daily.assign(day=range(FIRST_RESPONSE_DAY, FIRST_RESPONSE_DAY + RESPONSE_DAYS))
-    return record, daily
+    return record, daily, logs
 
 
 def verify_claim_evidence(batch_dir: Path, claim_path: Path, *, llm: bool) -> dict:
@@ -164,7 +184,7 @@ def verify_claim_evidence(batch_dir: Path, claim_path: Path, *, llm: bool) -> di
 
 def claim_dirs(root: Path = ROOT) -> list[Path]:
     results = root / "results/report2"
-    return [results / folder / "claims" for folder in COHORT_DIRS.values()] + [results / "production/baselines/claims"]
+    return [results / folder / "claims" for folder in COHORT_DIRS.values()] + [results / BASELINE_DIR / "claims"]
 
 
 def evidence_fingerprint(root: Path = ROOT) -> dict:
@@ -185,13 +205,22 @@ def evidence_fingerprint(root: Path = ROOT) -> dict:
     return {"fingerprint": digest.hexdigest(), "claim_files": files, "analysis_source_sha256": source}
 
 
-def load_evidence(root: Path = ROOT) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
+class Evidence(NamedTuple):
+    """Everything the analysis reads from the validated branches, loaded once by `load_evidence`."""
+    episodes: pd.DataFrame           # one row per branch
+    daily: pd.DataFrame              # one row per branch and response day
+    validation_errors: pd.DataFrame  # LLM branches: one row per validation message (branch_logs)
+    requests: pd.DataFrame           # LLM branches: one row per finished API request (branch_logs)
+    integrity: dict
+
+
+def load_evidence(root: Path = ROOT) -> Evidence:
     """Load every planned LLM and baseline branch; fail if any planned branch is missing or inconsistent.
 
     Every branch's evidence files are verified against the hashes recorded in its claim before loading.
     """
     results = root / "results/report2"
-    records, dailies = [], []
+    records, dailies, error_rows, request_rows = [], [], [], []
     verified = {"llm": 0, "baseline": 0}
 
     def add(plan, batch_dir, label, with_requests):
@@ -204,18 +233,21 @@ def load_evidence(root: Path = ROOT) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
             verified["llm" if with_requests else "baseline"] += 1
             if claim["episode"] != episode:
                 raise ValueError(f"Claim episode differs from frozen plan for {identity}")
-            record, daily = load_branch(batch_dir / "branches" / identity,
-                                        batch_dir / "requests" / identity if with_requests else None)
+            branch = batch_dir / "branches" / identity
+            requests = batch_dir / "requests" / identity if with_requests else None
+            record, daily, (branch_errors, branch_requests) = load_branch(branch, requests)
             if (record["manifest_scenario"], record["manifest_history"]) != (episode["scenario"], episode["history"]):
                 raise ValueError(f"Run manifest differs from plan for {identity}")
             meta = {"identity": identity, "source": label, **{k: episode[k] for k in EPISODE_KEYS}}
             records.append({**meta, **record})
+            error_rows.extend({"identity": identity, "source": label, **e} for e in branch_errors)
+            request_rows.extend({"identity": identity, "source": label, **r} for r in branch_requests)
             dailies.append(daily.assign(**{k: meta[k] for k in ("identity", "source", "block_id", "scenario",
                                                                 "history", "elasticity", "realization", "policy")}))
 
     for cohort, folder in COHORT_DIRS.items():
         add(production_plan(cohort, root), results / folder, cohort, True)
-    add(baseline_plan("all", root), results / "production/baselines", "baseline", False)
+    add(baseline_plan("all", root), results / BASELINE_DIR, "baseline", False)
 
     episodes = pd.DataFrame(records)
     daily = pd.concat(dailies, ignore_index=True)
@@ -234,28 +266,34 @@ def load_evidence(root: Path = ROOT) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     }
     if integrity["prefix_groups_with_single_prefix"] != integrity["prefix_groups"]:
         raise ValueError("Matched-prefix check failed: a block/elasticity group has more than one prefix")
-    return episodes, daily, integrity
+    return Evidence(episodes, daily, pd.DataFrame(error_rows), pd.DataFrame(request_rows), integrity)
 
 
 # ---------------------------------------------------------------- recovery
 
+PAIRING_KEY = ["source", "block_id", "history", "elasticity", "realization", "policy"]
+
+
+def paired_trajectories(episodes: pd.DataFrame, daily: pd.DataFrame):
+    """Yield (episode row, shock daily rows, control daily rows) for every shocked trajectory in `episodes`.
+
+    Each shocked trajectory is paired with the control trajectory of the same source, block, history,
+    elasticity, realization index and policy; daily rows are sorted by day.
+    """
+    by_branch = {ident: g.sort_values("day") for ident, g in
+                 daily[daily["identity"].isin(episodes["identity"])].groupby("identity")}
+    controls = episodes[episodes["scenario"] == "control"].set_index(PAIRING_KEY)["identity"]
+    for row in episodes[episodes["scenario"] != "control"].itertuples(index=False):
+        yield row, by_branch[row.identity], by_branch[controls.loc[tuple(getattr(row, k) for k in PAIRING_KEY)]]
+
+
 def add_recovery(episodes: pd.DataFrame, daily: pd.DataFrame) -> pd.DataFrame:
     """Attach recovery delay to shock trajectories, pairing each with its own control trajectory."""
-    key = ["source", "block_id", "history", "elasticity", "realization", "policy"]
-    by_branch = {ident: g.sort_values("day") for ident, g in daily.groupby("identity")}
-    controls = episodes[episodes["scenario"] == "control"].set_index(key)["identity"]
-    delays = []
-    for row in episodes.itertuples(index=False):
-        if row.scenario == "control":
-            delays.append(np.nan)
-            continue
-        shock = by_branch[row.identity]
-        control = by_branch[controls.loc[tuple(getattr(row, k) for k in key)]]
-        delay = recovery_delay(shock["closing_inventory"].to_numpy(), shock["lost_sales"].to_numpy(),
-                               control["closing_inventory"].to_numpy())
-        delays.append(np.nan if delay is None else delay)
+    delays = {row.identity: recovery_delay(shock["closing_inventory"].to_numpy(), shock["lost_sales"].to_numpy(),
+                                           control["closing_inventory"].to_numpy())
+              for row, shock, control in paired_trajectories(episodes, daily)}
     out = episodes.copy()
-    out["recovery_delay"] = delays
+    out["recovery_delay"] = [np.nan if delays.get(i) is None else delays[i] for i in out["identity"]]
     out["recovered"] = np.where(out["scenario"] == "control", np.nan, out["recovery_delay"].notna().astype(float))
     return out
 
@@ -267,13 +305,17 @@ OUTCOMES = ["contribution", "revenue", "cogs", "gross_margin", "holding_cost", "
             "mean_price_multiplier", "discount_days", "premium_days", "terminal_assets"]
 
 
+def setting_of(history: str, elasticity: float) -> str:
+    """Setting label of an LLM branch: main, history_<variant> or elasticity_<e>."""
+    if history != "full":
+        return f"history_{history}"
+    return "main" if elasticity == 1.5 else f"elasticity_{elasticity}"
+
+
 def llm_settings(episodes: pd.DataFrame, diagnostic_blocks: set[str]) -> pd.DataFrame:
     """LLM branches labelled by setting. Main full-history branches are reused for history/elasticity."""
     llm = episodes[episodes["source"] != "baseline"].copy()
-    llm["setting"] = np.select(
-        [llm["history"] != "full", llm["elasticity"] != 1.5],
-        ["history_" + llm["history"], "elasticity_" + llm["elasticity"].astype(str)],
-        default="main")
+    llm["setting"] = [setting_of(h, e) for h, e in zip(llm["history"], llm["elasticity"])]
     llm["diagnostic"] = llm["block_id"].isin(diagnostic_blocks)
     return llm
 

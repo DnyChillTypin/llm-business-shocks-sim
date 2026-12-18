@@ -1,0 +1,249 @@
+% Verified 3 November 2026 against the arXiv abstract page, the pinned GitHub tree, and the locally stored
+% Kaggle dataset metadata plus CSV SHA-256 (the Kaggle web page did not render for automated checking).
+% Research references below the project entries were checked on 23 November 2026 against publisher,
+% proceedings, arXiv or RePEc records (authors, venue, volume, pages, DOI).
+% Revision check, 7 December 2026: NBER w31122 author list (NBER/RePEc), NeurIPS 2023 proceedings pages for
+% [gruver2023llmtime] and [madaan2023selfrefine] (official proceedings URLs; page ranges not confirmed, so none
+% are given), InvAgent v2 venue (AAAI 2025 WMAC workshop), OptiGuide (arXiv v2; no archival venue found), the
+% GPT-4.1 mini model documentation (snapshot listed as deprecated), and Kaggle metadata (no license declared).
+
+% ---------------------------------------------------------------- inventory, pricing, disruptions
+
+@article{arrow1951optimal,
+  author  = {Arrow, Kenneth J. and Harris, Theodore and Marschak, Jacob},
+  title   = {Optimal Inventory Policy},
+  journal = {Econometrica},
+  volume  = {19},
+  number  = {3},
+  pages   = {250--272},
+  year    = {1951},
+  doi     = {10.2307/1906813}
+}
+
+@article{gallego1994optimal,
+  author  = {Gallego, Guillermo and van Ryzin, Garrett},
+  title   = {Optimal Dynamic Pricing of Inventories with Stochastic Demand over Finite Horizons},
+  journal = {Management Science},
+  volume  = {40},
+  number  = {8},
+  pages   = {999--1020},
+  year    = {1994},
+  doi     = {10.1287/mnsc.40.8.999}
+}
+
+@article{elmaghraby2003dynamic,
+  author  = {Elmaghraby, Wedad and Keskinocak, P{\i}nar},
+  title   = {Dynamic Pricing in the Presence of Inventory Considerations: Research Overview, Current Practices, and Future Directions},
+  journal = {Management Science},
+  volume  = {49},
+  number  = {10},
+  pages   = {1287--1309},
+  year    = {2003},
+  doi     = {10.1287/mnsc.49.10.1287.17315}
+}
+
+@article{chen2004coordinating,
+  author  = {Chen, Xin and Simchi-Levi, David},
+  title   = {Coordinating Inventory Control and Pricing Strategies with Random Demand and Fixed Ordering Cost: The Finite Horizon Case},
+  journal = {Operations Research},
+  volume  = {52},
+  number  = {6},
+  pages   = {887--896},
+  year    = {2004},
+  doi     = {10.1287/opre.1040.0127}
+}
+
+@article{tomlin2006value,
+  author  = {Tomlin, Brian},
+  title   = {On the Value of Mitigation and Contingency Strategies for Managing Supply Chain Disruption Risks},
+  journal = {Management Science},
+  volume  = {52},
+  number  = {5},
+  pages   = {639--657},
+  year    = {2006},
+  doi     = {10.1287/mnsc.1060.0515}
+}
+
+@article{snyder2016ormodels,
+  author  = {Snyder, Lawrence V. and Atan, Z{\"u}mb{\"u}l and Peng, Peng and Rong, Ying and Schmitt, Amanda J. and Sinsoysal, Burcu},
+  title   = {{OR/MS} Models for Supply Chain Disruptions: A Review},
+  journal = {IIE Transactions},
+  volume  = {48},
+  number  = {2},
+  pages   = {89--109},
+  year    = {2016},
+  doi     = {10.1080/0740817X.2015.1067735}
+}
+
+% ---------------------------------------------------------------- behavioural operations
+
+@article{sterman1989modeling,
+  author  = {Sterman, John D.},
+  title   = {Modeling Managerial Behavior: Misperceptions of Feedback in a Dynamic Decision Making Experiment},
+  journal = {Management Science},
+  volume  = {35},
+  number  = {3},
+  pages   = {321--339},
+  year    = {1989},
+  doi     = {10.1287/mnsc.35.3.321}
+}
+
+@article{schweitzer2000decision,
+  author  = {Schweitzer, Maurice E. and Cachon, G{\'e}rard P.},
+  title   = {Decision Bias in the Newsvendor Problem with a Known Demand Distribution: Experimental Evidence},
+  journal = {Management Science},
+  volume  = {46},
+  number  = {3},
+  pages   = {404--420},
+  year    = {2000},
+  doi     = {10.1287/mnsc.46.3.404.12070}
+}
+
+% ---------------------------------------------------------------- LLMs as decision makers
+
+@techreport{horton2023homo,
+  author      = {Horton, John J. and Filippas, Apostolos and Manning, Benjamin S.},
+  title       = {Large Language Models as Simulated Economic Agents: What Can We Learn from Homo Silicus?},
+  institution = {National Bureau of Economic Research},
+  type        = {NBER Working Paper},
+  number      = {31122},
+  year        = {2023},
+  doi         = {10.3386/w31122}
+}
+
+@article{chen2023emergence,
+  author  = {Chen, Yiting and Liu, Tracy Xiao and Shan, You and Zhong, Songfa},
+  title   = {The Emergence of Economic Rationality of {GPT}},
+  journal = {Proceedings of the National Academy of Sciences},
+  volume  = {120},
+  number  = {51},
+  pages   = {e2316205120},
+  year    = {2023},
+  doi     = {10.1073/pnas.2316205120}
+}
+
+@article{chen2025manager,
+  author  = {Chen, Yang and Kirshner, Samuel N. and Ovchinnikov, Anton and Andiappan, Meena and Jenkin, Tracy},
+  title   = {A Manager and an {AI} Walk into a Bar: Does {ChatGPT} Make Biased Decisions Like We Do?},
+  journal = {Manufacturing \& Service Operations Management},
+  volume  = {27},
+  number  = {2},
+  pages   = {354--368},
+  year    = {2025},
+  doi     = {10.1287/msom.2023.0279}
+}
+
+@misc{li2023supply,
+  author       = {Li, Beibin and Mellou, Konstantina and Zhang, Bo and Pathuri, Jeevan and Menache, Ishai},
+  title        = {Large Language Models for Supply Chain Optimization},
+  year         = {2023},
+  howpublished = {arXiv preprint arXiv:2307.03875v2},
+  url          = {https://arxiv.org/abs/2307.03875v2}
+}
+
+@misc{quan2024invagent,
+  author       = {Quan, Yinzhu and Liu, Zefang},
+  title        = {{InvAgent}: A Large Language Model based Multi-Agent System for Inventory Management in Supply Chains},
+  year         = {2024},
+  howpublished = {arXiv preprint arXiv:2407.11384v2; AAAI 2025 Workshop on Advancing LLM-Based Multi-Agent Collaboration},
+  url          = {https://arxiv.org/abs/2407.11384v2}
+}
+
+@misc{backlund2025vendingbench,
+  author       = {Backlund, Axel and Petersson, Lukas},
+  title        = {{Vending-Bench}: A Benchmark for Long-Term Coherence of Autonomous Agents},
+  year         = {2025},
+  howpublished = {arXiv preprint arXiv:2502.15840v1},
+  url          = {https://arxiv.org/abs/2502.15840v1}
+}
+
+@inproceedings{gruver2023llmtime,
+  author    = {Gruver, Nate and Finzi, Marc and Qiu, Shikai and Wilson, Andrew Gordon},
+  title     = {Large Language Models Are Zero-Shot Time Series Forecasters},
+  booktitle = {Advances in Neural Information Processing Systems},
+  volume    = {36},
+  year      = {2023},
+  url       = {https://proceedings.neurips.cc/paper_files/paper/2023/hash/3eb7ca52e8207697361b2c0fb3926511-Abstract-Conference.html}
+}
+
+@inproceedings{madaan2023selfrefine,
+  author    = {Madaan, Aman and Tandon, Niket and Gupta, Prakhar and Hallinan, Skyler and Gao, Luyu and Wiegreffe, Sarah and Alon, Uri and Dziri, Nouha and Prabhumoye, Shrimai and Yang, Yiming and Gupta, Shashank and Majumder, Bodhisattwa Prasad and Hermann, Katherine and Welleck, Sean and Yazdanbakhsh, Amir and Clark, Peter},
+  title     = {Self-Refine: Iterative Refinement with Self-Feedback},
+  booktitle = {Advances in Neural Information Processing Systems},
+  volume    = {36},
+  year      = {2023},
+  url       = {https://proceedings.neurips.cc/paper_files/paper/2023/hash/91edff07232fb1b55a505a9e9f6c0ff3-Abstract-Conference.html}
+}
+
+@misc{openai2025gpt41,
+  author       = {{OpenAI}},
+  title        = {Introducing {GPT-4.1} in the {API}},
+  year         = {2025},
+  howpublished = {OpenAI announcement, 14 April 2025},
+  url          = {https://openai.com/index/gpt-4-1/}
+}
+
+@misc{openai_gpt41mini_docs,
+  author       = {{OpenAI}},
+  title        = {{GPT-4.1} mini model documentation: snapshot gpt-4.1-mini-2025-04-14},
+  year         = {2026},
+  howpublished = {OpenAI API documentation},
+  url          = {https://developers.openai.com/api/docs/models/gpt-4.1-mini},
+  note         = {Accessed 7 December 2026; the snapshot is listed as deprecated}
+}
+
+% ---------------------------------------------------------------- simulation methodology
+
+@book{law2015simulation,
+  author    = {Law, Averill M.},
+  title     = {Simulation Modeling and Analysis},
+  edition   = {5th},
+  publisher = {McGraw-Hill Education},
+  address   = {New York},
+  year      = {2015},
+  note      = {{ISBN} 978-0-07-340132-4}
+}
+
+% ---------------------------------------------------------------- project, benchmark, data and software
+
+@misc{retailbench2026,
+  author       = {Zhang, Linghua and Wang, Jun and Wu, Jingtong and Zhang, Zhisong},
+  title        = {{RetailBench}: Evaluating Long-Horizon Autonomous Decision-Making and Strategy Stability of {LLM} Agents in Realistic Retail Environments},
+  year         = {2026},
+  howpublished = {arXiv preprint arXiv:2603.16453v3},
+  url          = {https://arxiv.org/abs/2603.16453v3}
+}
+
+@misc{retailbench_code,
+  author       = {{RetailBench contributors}},
+  title        = {{RetailBench} source code, commit f1d37b35abfa60ef5599e56d2cdbdaa4fd9b8bf3},
+  year         = {2026},
+  howpublished = {GitHub repository, MIT License; inventory, order, supplier and record components reused, demand and valuation adapted},
+  url          = {https://github.com/linghuazhang01/RetailBench/tree/f1d37b35abfa60ef5599e56d2cdbdaa4fd9b8bf3}
+}
+
+@misc{kaggle_retail_v8,
+  author       = {{atomicd}},
+  title        = {Retail Store Inventory and Demand Forecasting: A synthetic dataset for inventory and demand forecasting},
+  year         = {2026},
+  howpublished = {Kaggle dataset, version 8; no license declared in the dataset metadata},
+  url          = {https://www.kaggle.com/datasets/atomicd/retail-store-inventory-and-demand-forecasting},
+  note         = {Version 8 downloaded 17 October 2026; CSV SHA-256 96f107b4\ldots{}35ff (full hash in the protocol)}
+}
+
+@misc{project_repo,
+  author       = {Nguyen, Thai-Duy},
+  title        = {llm-business-shocks-sim: simulation code, protocol and analysis},
+  year         = {2026},
+  howpublished = {GitHub repository, release report3-v1},
+  url          = {https://github.com/DnyChillTypin/llm-business-shocks-sim/tree/report3-v1}
+}
+
+@misc{report1,
+  author       = {Nguyen, Thai-Duy},
+  title        = {Can {LLMs} Adapt to Business Shocks? {A} Simulation-Based Study of {AI}-Assisted Strategic Decision-Making in Dynamic Business Environments},
+  year         = {2026},
+  howpublished = {Preliminary research report, not peer reviewed; different dataset sample and protocol},
+  note         = {First report, 18--19 October 2026},
+  url          = {https://github.com/DnyChillTypin/llm-business-shocks-sim/blob/report1-v1/output/pdf/professor_report.pdf}
+}
